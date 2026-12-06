@@ -12,6 +12,7 @@
 - Spring Web MVC
 - Spring Data JPA / Hibernate
 - Spring Security / OAuth2 Resource Server / JWT
+- Resilience4j CircuitBreaker
 - H2 in-memory database
 - Springdoc OpenAPI / Swagger UI
 - JUnit 5, MockMvc, Spring Boot Test
@@ -79,7 +80,7 @@ sequenceDiagram
     end
 ```
 
-`requestId` защищает повторный клиентский запрос от создания дубликата. При временной ошибке незавершённую компенсацию повторяет фоновое восстановление.
+`requestId` защищает повторный клиентский запрос от создания дубликата. При временной ошибке незавершённую компенсацию повторяет фоновое восстановление. Вызовы Booking → Hotel защищены timeout, retry с backoff и Circuit Breaker: после четырёх операций и не менее 50% сбоев breaker временно прекращает HTTP-вызовы на 30 секунд.
 
 ## Модель данных
 

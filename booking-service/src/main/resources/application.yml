@@ -27,6 +27,13 @@ jwt:
 booking:
   idempotency-wait-timeout: ${BOOKING_IDEMPOTENCY_WAIT_TIMEOUT:2m}
 
+hotel-service:
+  circuit-breaker:
+    failure-rate-threshold: 50
+    sliding-window-size: 4
+    minimum-number-of-calls: 4
+    wait-duration-in-open-state: 30s
+
 admin:
   bootstrap:
     enabled: ${ADMIN_BOOTSTRAP_ENABLED:false}

@@ -3,6 +3,8 @@ package com.kseniia.hotelbooking.booking.client;
 import com.kseniia.hotelbooking.booking.exception.HotelServiceUnavailableException;
 import com.kseniia.hotelbooking.booking.exception.RoomUnavailableException;
 import com.kseniia.hotelbooking.booking.service.JwtTokenService;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -24,18 +26,21 @@ public class RestHotelClient implements HotelClient {
     private final int maxAttempts;
     private final Duration retryBackoff;
     private final JwtTokenService jwtTokenService;
+    private final CircuitBreaker circuitBreaker;
 
     public RestHotelClient(
             RestClient.Builder hotelRestClientBuilder,
             @Value("${hotel-service.base-url:http://hotel-service}") String baseUrl,
             @Value("${hotel-service.max-attempts:3}") int maxAttempts,
             @Value("${hotel-service.retry-backoff:100ms}") Duration retryBackoff,
-            JwtTokenService jwtTokenService
+            JwtTokenService jwtTokenService,
+            CircuitBreaker circuitBreaker
     ) {
         this.restClient = hotelRestClientBuilder.baseUrl(baseUrl).build();
         this.maxAttempts = maxAttempts;
         this.retryBackoff = retryBackoff;
         this.jwtTokenService = jwtTokenService;
+        this.circuitBreaker = circuitBreaker;
     }
 
     @Override
@@ -85,6 +90,14 @@ public class RestHotelClient implements HotelClient {
     }
 
     private <T> T execute(Supplier<T> request, boolean mapsUnavailableRoom) {
+        try {
+            return circuitBreaker.executeSupplier(() -> executeWithRetry(request, mapsUnavailableRoom));
+        } catch (CallNotPermittedException exception) {
+            throw new HotelServiceUnavailableException(exception);
+        }
+    }
+
+    private <T> T executeWithRetry(Supplier<T> request, boolean mapsUnavailableRoom) {
         RuntimeException lastFailure = null;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {

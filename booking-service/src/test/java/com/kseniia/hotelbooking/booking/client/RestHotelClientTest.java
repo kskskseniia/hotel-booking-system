@@ -5,6 +5,9 @@ import com.kseniia.hotelbooking.booking.exception.RoomUnavailableException;
 import com.kseniia.hotelbooking.booking.service.JwtTokenService;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -128,6 +131,59 @@ class RestHotelClientTest {
         )).isInstanceOf(HotelServiceUnavailableException.class);
 
         assertThat(requestCount).hasValue(3);
+    }
+
+    @Test
+    void circuitBreakerRejectsCallsAfterRepeatedHotelFailures() {
+        responseStatus = 503;
+        RestHotelClient client = client(
+                RestClient.builder(),
+                Duration.ofSeconds(5),
+                1,
+                Duration.ZERO
+        );
+
+        for (int attempt = 0; attempt < 4; attempt++) {
+            assertThatThrownBy(() -> client.getRecommendedRooms("Bearer booking-token"))
+                    .isInstanceOf(HotelServiceUnavailableException.class);
+        }
+
+        assertThatThrownBy(() -> client.getRecommendedRooms("Bearer booking-token"))
+                .isInstanceOf(HotelServiceUnavailableException.class)
+                .hasCauseInstanceOf(CallNotPermittedException.class);
+        assertThat(requestCount).hasValue(4);
+    }
+
+    @Test
+    void circuitBreakerIgnoresRoomConflicts() {
+        responseStatus = 409;
+        RestHotelClient client = client(
+                RestClient.builder(),
+                Duration.ofSeconds(5),
+                1,
+                Duration.ZERO
+        );
+
+        for (int attempt = 0; attempt < 4; attempt++) {
+            assertThatThrownBy(() -> client.confirmAvailability(
+                    42L,
+                    101L,
+                    LocalDate.of(2099, 7, 10),
+                    LocalDate.of(2099, 7, 12),
+                    "Bearer booking-token"
+            )).isInstanceOf(RoomUnavailableException.class);
+        }
+        responseStatus = 204;
+
+        client.confirmAvailability(
+                42L,
+                101L,
+                LocalDate.of(2099, 7, 10),
+                LocalDate.of(2099, 7, 12),
+                "Bearer booking-token"
+        );
+
+        assertThat(requestCount).hasValue(5);
     }
 
     @Test
@@ -281,8 +337,20 @@ class RestHotelClientTest {
                 "http://127.0.0.1:" + server.getAddress().getPort(),
                 maxAttempts,
                 retryBackoff,
-                jwtTokenService
+                jwtTokenService,
+                circuitBreaker()
         );
+    }
+
+    private CircuitBreaker circuitBreaker() {
+        CircuitBreakerConfig config = CircuitBreakerConfig.custom()
+                .failureRateThreshold(50)
+                .slidingWindowSize(4)
+                .minimumNumberOfCalls(4)
+                .recordExceptions(HotelServiceUnavailableException.class)
+                .ignoreExceptions(RoomUnavailableException.class)
+                .build();
+        return CircuitBreaker.of("hotelServiceTest", config);
     }
 
     private void handle(HttpExchange exchange) throws IOException {
