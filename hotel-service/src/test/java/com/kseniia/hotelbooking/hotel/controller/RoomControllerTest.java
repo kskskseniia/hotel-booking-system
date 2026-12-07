@@ -67,6 +67,71 @@ class RoomControllerTest {
     }
 
     @Test
+    void returnsRoomStatisticsToAdmin() throws Exception {
+        Hotel aurora = hotelRepository.save(new Hotel("Aurora", "1 Central Street"));
+        Hotel baltic = hotelRepository.save(new Hotel("Baltic", "2 River Road"));
+        Room busiest = roomRepository.save(new Room(aurora, "101", true, 5));
+        Room firstTie = roomRepository.save(new Room(aurora, "102", false, 2));
+        Room secondTie = roomRepository.save(new Room(baltic, "201", true, 2));
+        Room unused = roomRepository.save(new Room(baltic, "202", true, 0));
+
+        mockMvc.perform(get("/api/rooms/statistics").with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roomCount").value(4))
+                .andExpect(jsonPath("$.availableRoomCount").value(3))
+                .andExpect(jsonPath("$.unavailableRoomCount").value(1))
+                .andExpect(jsonPath("$.totalTimesBooked").value(9))
+                .andExpect(jsonPath("$.averageTimesBooked").value(2.25))
+                .andExpect(jsonPath("$.rooms.length()").value(4))
+                .andExpect(jsonPath("$.rooms[0].roomId").value(busiest.getId()))
+                .andExpect(jsonPath("$.rooms[1].roomId").value(firstTie.getId()))
+                .andExpect(jsonPath("$.rooms[2].roomId").value(secondTie.getId()))
+                .andExpect(jsonPath("$.rooms[3].roomId").value(unused.getId()));
+    }
+
+    @Test
+    void filtersAndSortsRoomStatistics() throws Exception {
+        Hotel aurora = hotelRepository.save(new Hotel("Aurora", "1 Central Street"));
+        Hotel baltic = hotelRepository.save(new Hotel("Baltic", "2 River Road"));
+        Room first = roomRepository.save(new Room(aurora, "101", true, 1));
+        Room second = roomRepository.save(new Room(aurora, "102", true, 3));
+        roomRepository.save(new Room(aurora, "103", false, 5));
+        roomRepository.save(new Room(baltic, "201", true, 0));
+
+        mockMvc.perform(get("/api/rooms/statistics")
+                        .param("hotelId", aurora.getId().toString())
+                        .param("available", "true")
+                        .param("sort", "asc")
+                        .with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roomCount").value(2))
+                .andExpect(jsonPath("$.availableRoomCount").value(2))
+                .andExpect(jsonPath("$.unavailableRoomCount").value(0))
+                .andExpect(jsonPath("$.totalTimesBooked").value(4))
+                .andExpect(jsonPath("$.averageTimesBooked").value(2.0))
+                .andExpect(jsonPath("$.rooms[0].roomId").value(first.getId()))
+                .andExpect(jsonPath("$.rooms[1].roomId").value(second.getId()));
+    }
+
+    @Test
+    void rejectsUnknownRoomStatisticsSort() throws Exception {
+        mockMvc.perform(get("/api/rooms/statistics")
+                        .param("sort", "random")
+                        .with(admin()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Sort must be 'asc' or 'desc'"));
+    }
+
+    @Test
+    void rejectsRoomStatisticsForUnknownHotel() throws Exception {
+        mockMvc.perform(get("/api/rooms/statistics")
+                        .param("hotelId", "999999")
+                        .with(admin()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Hotel with id 999999 not found"));
+    }
+
+    @Test
     void createsRoomForHotel() throws Exception {
         Hotel hotel = hotelRepository.save(new Hotel("Aurora", "1 Central Street"));
 

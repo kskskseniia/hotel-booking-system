@@ -20,6 +20,11 @@ spring:
               predicates:
                 - Path=/api/rooms
                 - Method=GET
+            - id: hotel-service-room-statistics
+              uri: lb://hotel-service
+              predicates:
+                - Path=/api/rooms/statistics
+                - Method=GET
             - id: hotel-service-recommend-rooms
               uri: lb://hotel-service
               predicates:

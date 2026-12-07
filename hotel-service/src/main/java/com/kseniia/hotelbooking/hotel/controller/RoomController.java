@@ -4,6 +4,7 @@ import com.kseniia.hotelbooking.hotel.dto.ConfirmRoomAvailabilityRequest;
 import com.kseniia.hotelbooking.hotel.dto.CreateRoomRequest;
 import com.kseniia.hotelbooking.hotel.dto.ReleaseRoomRequest;
 import com.kseniia.hotelbooking.hotel.dto.RoomResponse;
+import com.kseniia.hotelbooking.hotel.dto.RoomStatisticsResponse;
 import com.kseniia.hotelbooking.hotel.dto.UpdateRoomRequest;
 import com.kseniia.hotelbooking.hotel.service.RoomService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -54,6 +56,20 @@ public class RoomController {
     )
     public List<RoomResponse> getAvailableRooms() {
         return roomService.getAvailableRooms();
+    }
+
+    @GetMapping("/statistics")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(
+            summary = "Статистика загрузки номеров",
+            description = "Возвращает администратору агрегаты загрузки и номера, отсортированные по счётчику бронирований."
+    )
+    public RoomStatisticsResponse getRoomStatistics(
+            @RequestParam(required = false) Long hotelId,
+            @RequestParam(required = false) Boolean available,
+            @RequestParam(defaultValue = "desc") String sort
+    ) {
+        return roomService.getStatistics(hotelId, available, sort);
     }
 
     @GetMapping("/recommend")

@@ -40,6 +40,7 @@ class ApiGatewayApplicationTest {
                 "hotel-service",
                 "hotel-service-create-room",
                 "hotel-service-list-rooms",
+                "hotel-service-room-statistics",
                 "hotel-service-recommend-rooms",
                 "hotel-service-room-item",
                 "booking-service-register-user",
@@ -53,6 +54,8 @@ class ApiGatewayApplicationTest {
         assertThat(routes.get("hotel-service").getUri().toString()).isEqualTo("lb://hotel-service");
         assertThat(routes.get("hotel-service-create-room").getUri().toString()).isEqualTo("lb://hotel-service");
         assertThat(routes.get("hotel-service-list-rooms").getUri().toString()).isEqualTo("lb://hotel-service");
+        assertThat(routes.get("hotel-service-room-statistics").getUri().toString())
+                .isEqualTo("lb://hotel-service");
         assertThat(routes.get("hotel-service-recommend-rooms").getUri().toString()).isEqualTo("lb://hotel-service");
         assertThat(routes.get("hotel-service-room-item").getUri().toString()).isEqualTo("lb://hotel-service");
         assertThat(routes.get("booking-service-register-user").getUri().toString()).isEqualTo("lb://booking-service");
@@ -72,6 +75,10 @@ class ApiGatewayApplicationTest {
         assertThat(pathPatterns(routes.get("hotel-service-list-rooms")))
                 .containsExactly("/api/rooms");
         assertThat(predicateValues(routes.get("hotel-service-list-rooms"), "Method"))
+                .containsExactly("GET");
+        assertThat(pathPatterns(routes.get("hotel-service-room-statistics")))
+                .containsExactly("/api/rooms/statistics");
+        assertThat(predicateValues(routes.get("hotel-service-room-statistics"), "Method"))
                 .containsExactly("GET");
         assertThat(pathPatterns(routes.get("hotel-service-recommend-rooms")))
                 .containsExactly("/api/rooms/recommend");

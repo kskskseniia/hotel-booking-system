@@ -170,6 +170,30 @@ class HotelSecurityTest {
     }
 
     @Test
+    void userCannotReadStatistics() throws Exception {
+        String authorization = "Bearer " + token("booking-service", "USER");
+
+        mockMvc.perform(get("/api/rooms/statistics")
+                        .header("Authorization", authorization))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/hotels/statistics")
+                        .header("Authorization", authorization))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminCanReadStatistics() throws Exception {
+        String authorization = "Bearer " + token("booking-service", "ADMIN");
+
+        mockMvc.perform(get("/api/rooms/statistics")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/hotels/statistics")
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void adminCanCreateHotel() throws Exception {
         mockMvc.perform(post("/api/hotels")
                         .header("Authorization", "Bearer " + token("booking-service", "ADMIN"))

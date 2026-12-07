@@ -3,6 +3,7 @@ package com.kseniia.hotelbooking.hotel.service;
 import com.kseniia.hotelbooking.hotel.dto.CreateRoomRequest;
 import com.kseniia.hotelbooking.hotel.dto.ConfirmRoomAvailabilityRequest;
 import com.kseniia.hotelbooking.hotel.dto.RoomResponse;
+import com.kseniia.hotelbooking.hotel.dto.RoomStatisticsResponse;
 import com.kseniia.hotelbooking.hotel.dto.ReleaseRoomRequest;
 import com.kseniia.hotelbooking.hotel.dto.UpdateRoomRequest;
 import com.kseniia.hotelbooking.hotel.entity.Hotel;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Comparator;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
@@ -58,6 +60,39 @@ public class RoomService {
         return roomRepository.findAllByAvailableTrueOrderByTimesBookedAscIdAsc().stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public RoomStatisticsResponse getStatistics(Long hotelId, Boolean available, String sort) {
+        if (!"asc".equalsIgnoreCase(sort) && !"desc".equalsIgnoreCase(sort)) {
+            throw new ResponseStatusException(BAD_REQUEST, "Sort must be 'asc' or 'desc'");
+        }
+        if (hotelId != null && !hotelRepository.existsById(hotelId)) {
+            throw new ResponseStatusException(NOT_FOUND, "Hotel with id " + hotelId + " not found");
+        }
+        Comparator<Room> comparator = Comparator.comparingLong(Room::getTimesBooked)
+                .thenComparing(Room::getId);
+        if (!"asc".equalsIgnoreCase(sort)) {
+            comparator = Comparator.comparingLong(Room::getTimesBooked)
+                    .reversed()
+                    .thenComparing(Room::getId);
+        }
+        List<Room> rooms = roomRepository.findAll().stream()
+                .filter(room -> hotelId == null || room.getHotel().getId().equals(hotelId))
+                .filter(room -> available == null || room.isAvailable() == available)
+                .sorted(comparator)
+                .toList();
+        long availableRoomCount = rooms.stream().filter(Room::isAvailable).count();
+        long totalTimesBooked = rooms.stream().mapToLong(Room::getTimesBooked).sum();
+        double averageTimesBooked = rooms.isEmpty() ? 0.0 : (double) totalTimesBooked / rooms.size();
+        return new RoomStatisticsResponse(
+                rooms.size(),
+                availableRoomCount,
+                rooms.size() - availableRoomCount,
+                totalTimesBooked,
+                averageTimesBooked,
+                rooms.stream().map(this::toResponse).toList()
+        );
     }
 
     @Transactional
