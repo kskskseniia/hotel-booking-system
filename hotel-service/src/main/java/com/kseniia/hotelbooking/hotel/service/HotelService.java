@@ -1,6 +1,7 @@
 package com.kseniia.hotelbooking.hotel.service;
 
 import com.kseniia.hotelbooking.hotel.dto.CreateHotelRequest;
+import com.kseniia.hotelbooking.hotel.dto.HotelPageResponse;
 import com.kseniia.hotelbooking.hotel.dto.HotelResponse;
 import com.kseniia.hotelbooking.hotel.dto.HotelStatisticsResponse;
 import com.kseniia.hotelbooking.hotel.dto.UpdateHotelRequest;
@@ -8,6 +9,8 @@ import com.kseniia.hotelbooking.hotel.entity.Hotel;
 import com.kseniia.hotelbooking.hotel.entity.Room;
 import com.kseniia.hotelbooking.hotel.repository.HotelRepository;
 import com.kseniia.hotelbooking.hotel.repository.RoomRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -40,10 +43,20 @@ public class HotelService {
     }
 
     @Transactional(readOnly = true)
-    public List<HotelResponse> getHotels() {
-        return hotelRepository.findAll().stream()
+    public HotelPageResponse getHotels(Pageable pageable) {
+        Page<Hotel> hotels = hotelRepository.findAll(pageable);
+        List<HotelResponse> content = hotels.getContent().stream()
                 .map(HotelService::toResponse)
                 .toList();
+        return new HotelPageResponse(
+                content,
+                hotels.getNumber(),
+                hotels.getSize(),
+                hotels.getTotalElements(),
+                hotels.getTotalPages(),
+                hotels.isFirst(),
+                hotels.isLast()
+        );
     }
 
     @Transactional(readOnly = true)

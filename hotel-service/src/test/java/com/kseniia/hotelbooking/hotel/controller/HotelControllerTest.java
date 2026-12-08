@@ -16,7 +16,6 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -267,17 +266,58 @@ class HotelControllerTest {
     }
 
     @Test
-    void listsHotels() throws Exception {
+    void paginatesHotelsById() throws Exception {
         Hotel aurora = hotelRepository.save(new Hotel("Aurora", "1 Central Street"));
         Hotel baltic = hotelRepository.save(new Hotel("Baltic", "2 River Road"));
+        Hotel cedar = hotelRepository.save(new Hotel("Cedar", "3 Forest Road"));
+
+        mockMvc.perform(get("/api/hotels")
+                        .param("page", "0")
+                        .param("size", "2")
+                        .with(user()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].hotelId").value(aurora.getId()))
+                .andExpect(jsonPath("$.content[1].hotelId").value(baltic.getId()))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.first").value(true))
+                .andExpect(jsonPath("$.last").value(false));
+
+        mockMvc.perform(get("/api/hotels")
+                        .param("page", "1")
+                        .param("size", "2")
+                        .with(user()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].hotelId").value(cedar.getId()))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.first").value(false))
+                .andExpect(jsonPath("$.last").value(true));
 
         mockMvc.perform(get("/api/hotels").with(user()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[?(@.hotelId == %d && @.name == 'Aurora' && @.address == '1 Central Street')]"
-                        .formatted(aurora.getId()), hasSize(1)))
-                .andExpect(jsonPath("$[?(@.hotelId == %d && @.name == 'Baltic' && @.address == '2 River Road')]"
-                        .formatted(baltic.getId()), hasSize(1)));
+                .andExpect(jsonPath("$.content.length()").value(3))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20));
+    }
+
+    @Test
+    void rejectsInvalidHotelPagination() throws Exception {
+        mockMvc.perform(get("/api/hotels").param("page", "-1").with(user()))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/hotels").param("size", "0").with(user()))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/hotels").param("size", "101").with(user()))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/hotels").param("page", "abc").with(user()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid request"));
     }
 
     @Test

@@ -560,11 +560,11 @@ class BookingControllerTest {
     }
 
     @Test
-    void returnsOnlyAuthenticatedUsersBookingHistoryNewestFirst() throws Exception {
+    void paginatesAuthenticatedUsersBookingHistoryNewestFirst() throws Exception {
         User anotherUser = userRepository.saveAndFlush(
                 new User("another-booking-user", "encoded-password", UserRole.USER)
         );
-        bookingRepository.saveAllAndFlush(List.of(
+        List<Booking> bookings = bookingRepository.saveAllAndFlush(List.of(
                 new Booking(
                         user,
                         41L,
@@ -582,23 +582,117 @@ class BookingControllerTest {
                         LocalDateTime.of(2098, 12, 2, 10, 0)
                 ),
                 new Booking(
-                        anotherUser,
-                        99L,
+                        user,
+                        43L,
                         LocalDate.of(2099, 3, 10),
                         LocalDate.of(2099, 3, 12),
+                        BookingStatus.CONFIRMED,
+                        LocalDateTime.of(2098, 12, 2, 10, 0)
+                ),
+                new Booking(
+                        anotherUser,
+                        99L,
+                        LocalDate.of(2099, 4, 10),
+                        LocalDate.of(2099, 4, 12),
                         BookingStatus.CONFIRMED,
                         LocalDateTime.of(2098, 12, 3, 10, 0)
                 )
         ));
 
+        mockMvc.perform(get("/bookings?page=0&size=2")
+                        .header(AUTHORIZATION, bearer(user)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].bookingId").value(bookings.get(2).getId()))
+                .andExpect(jsonPath("$.content[0].roomId").value(43))
+                .andExpect(jsonPath("$.content[1].bookingId").value(bookings.get(1).getId()))
+                .andExpect(jsonPath("$.content[1].roomId").value(42))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.first").value(true))
+                .andExpect(jsonPath("$.last").value(false));
+
+        mockMvc.perform(get("/bookings?page=1&size=2")
+                        .header(AUTHORIZATION, bearer(user)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].bookingId").value(bookings.getFirst().getId()))
+                .andExpect(jsonPath("$.content[0].roomId").value(41))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.first").value(false))
+                .andExpect(jsonPath("$.last").value(true));
+    }
+
+    @Test
+    void usesDefaultBookingHistoryPageAndSize() throws Exception {
+        bookingRepository.saveAndFlush(new Booking(
+                user,
+                41L,
+                START_DATE,
+                END_DATE,
+                BookingStatus.CONFIRMED,
+                LocalDateTime.of(2099, 1, 1, 10, 0)
+        ));
+
         mockMvc.perform(get("/bookings")
                         .header(AUTHORIZATION, bearer(user)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].roomId").value(42))
-                .andExpect(jsonPath("$[0].status").value("CANCELLED"))
-                .andExpect(jsonPath("$[1].roomId").value(41))
-                .andExpect(jsonPath("$[1].status").value("CONFIRMED"));
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.first").value(true))
+                .andExpect(jsonPath("$.last").value(true));
+    }
+
+    @Test
+    void rejectsBookingHistoryPageSizeAboveMaximum() throws Exception {
+        mockMvc.perform(get("/bookings?page=0&size=101")
+                        .header(AUTHORIZATION, bearer(user)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value("Size must be between 1 and 100"))
+                .andExpect(jsonPath("$.path").value("/bookings"));
+    }
+
+    @Test
+    void rejectsNegativeBookingHistoryPage() throws Exception {
+        mockMvc.perform(get("/bookings?page=-1&size=20")
+                        .header(AUTHORIZATION, bearer(user)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value("Page must be zero or greater"))
+                .andExpect(jsonPath("$.path").value("/bookings"));
+    }
+
+    @Test
+    void rejectsZeroBookingHistoryPageSize() throws Exception {
+        mockMvc.perform(get("/bookings?page=0&size=0")
+                        .header(AUTHORIZATION, bearer(user)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value("Size must be between 1 and 100"))
+                .andExpect(jsonPath("$.path").value("/bookings"));
+    }
+
+    @Test
+    void rejectsNonnumericBookingHistoryPage() throws Exception {
+        mockMvc.perform(get("/bookings?page=abc&size=20")
+                        .header(AUTHORIZATION, bearer(user)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value("Invalid request"))
+                .andExpect(jsonPath("$.path").value("/bookings"));
     }
 
     @Test

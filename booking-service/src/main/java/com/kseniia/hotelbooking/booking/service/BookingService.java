@@ -3,6 +3,7 @@ package com.kseniia.hotelbooking.booking.service;
 import com.kseniia.hotelbooking.booking.client.HotelClient;
 import com.kseniia.hotelbooking.booking.client.RoomCandidate;
 import com.kseniia.hotelbooking.booking.dto.AdminRoomBookingResponse;
+import com.kseniia.hotelbooking.booking.dto.BookingHistoryResponse;
 import com.kseniia.hotelbooking.booking.dto.BookingResponse;
 import com.kseniia.hotelbooking.booking.dto.CreateBookingRequest;
 import com.kseniia.hotelbooking.booking.entity.BookingRequestStatus;
@@ -12,6 +13,7 @@ import com.kseniia.hotelbooking.booking.exception.RoomUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -202,8 +204,8 @@ public class BookingService {
         return result;
     }
 
-    public List<BookingResponse> getHistory(Long userId) {
-        return bookingStateService.getHistory(userId);
+    public BookingHistoryResponse getHistory(Long userId, Pageable pageable) {
+        return bookingStateService.getHistory(userId, pageable);
     }
 
     public BookingResponse get(Long bookingId, Long userId) {

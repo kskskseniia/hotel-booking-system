@@ -5,6 +5,7 @@ import com.kseniia.hotelbooking.hotel.dto.ConfirmRoomAvailabilityRequest;
 import com.kseniia.hotelbooking.hotel.dto.RoomResponse;
 import com.kseniia.hotelbooking.hotel.dto.RoomStatisticsResponse;
 import com.kseniia.hotelbooking.hotel.dto.ReleaseRoomRequest;
+import com.kseniia.hotelbooking.hotel.dto.RoomPageResponse;
 import com.kseniia.hotelbooking.hotel.dto.UpdateRoomRequest;
 import com.kseniia.hotelbooking.hotel.entity.Hotel;
 import com.kseniia.hotelbooking.hotel.entity.Room;
@@ -12,6 +13,8 @@ import com.kseniia.hotelbooking.hotel.entity.RoomHold;
 import com.kseniia.hotelbooking.hotel.repository.HotelRepository;
 import com.kseniia.hotelbooking.hotel.repository.RoomHoldRepository;
 import com.kseniia.hotelbooking.hotel.repository.RoomRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -49,10 +52,20 @@ public class RoomService {
     }
 
     @Transactional(readOnly = true)
-    public List<RoomResponse> getAvailableRooms() {
-        return roomRepository.findAllByAvailableTrue().stream()
+    public RoomPageResponse getAvailableRooms(Pageable pageable) {
+        Page<Room> rooms = roomRepository.findAllByAvailableTrue(pageable);
+        List<RoomResponse> content = rooms.getContent().stream()
                 .map(this::toResponse)
                 .toList();
+        return new RoomPageResponse(
+                content,
+                rooms.getNumber(),
+                rooms.getSize(),
+                rooms.getTotalElements(),
+                rooms.getTotalPages(),
+                rooms.isFirst(),
+                rooms.isLast()
+        );
     }
 
     @Transactional(readOnly = true)

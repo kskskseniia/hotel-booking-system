@@ -1,12 +1,15 @@
 package com.kseniia.hotelbooking.booking.service;
 
 import com.kseniia.hotelbooking.booking.dto.AdminRoomBookingResponse;
+import com.kseniia.hotelbooking.booking.dto.BookingHistoryResponse;
 import com.kseniia.hotelbooking.booking.dto.BookingResponse;
 import com.kseniia.hotelbooking.booking.entity.Booking;
 import com.kseniia.hotelbooking.booking.entity.BookingRequestStatus;
 import com.kseniia.hotelbooking.booking.entity.BookingStatus;
 import com.kseniia.hotelbooking.booking.entity.User;
 import com.kseniia.hotelbooking.booking.repository.BookingRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -134,10 +137,18 @@ public class BookingStateService {
     }
 
     @Transactional(readOnly = true)
-    public List<BookingResponse> getHistory(Long userId) {
-        return bookingRepository.findAllByUser_IdOrderByCreatedAtDesc(userId).stream()
-                .map(this::toResponse)
-                .toList();
+    public BookingHistoryResponse getHistory(Long userId, Pageable pageable) {
+        Page<BookingResponse> history = bookingRepository.findAllByUser_Id(userId, pageable)
+                .map(this::toResponse);
+        return new BookingHistoryResponse(
+                history.getContent(),
+                history.getNumber(),
+                history.getSize(),
+                history.getTotalElements(),
+                history.getTotalPages(),
+                history.isFirst(),
+                history.isLast()
+        );
     }
 
     @Transactional(readOnly = true)

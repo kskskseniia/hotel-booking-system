@@ -362,26 +362,62 @@ class RoomControllerTest {
     }
 
     @Test
-    void returnsOnlyAvailableRooms() throws Exception {
+    void paginatesOnlyAvailableRoomsById() throws Exception {
         Hotel hotel = hotelRepository.save(new Hotel("Aurora", "1 Central Street"));
-        jdbcTemplate.update("""
-                INSERT INTO rooms (hotel_id, number, available, times_booked)
-                VALUES (?, ?, ?, ?)
-                """, hotel.getId(), "101", true, 0L);
-        jdbcTemplate.update("""
-                INSERT INTO rooms (hotel_id, number, available, times_booked)
-                VALUES (?, ?, ?, ?)
-                """, hotel.getId(), "102", false, 3L);
+        Room first = roomRepository.save(new Room(hotel, "101", true, 0));
+        roomRepository.save(new Room(hotel, "102", false, 3));
+        Room second = roomRepository.save(new Room(hotel, "103", true, 1));
+        Room third = roomRepository.save(new Room(hotel, "104", true, 2));
+
+        mockMvc.perform(get("/api/rooms")
+                        .param("page", "0")
+                        .param("size", "2")
+                        .with(user()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].roomId").value(first.getId()))
+                .andExpect(jsonPath("$.content[1].roomId").value(second.getId()))
+                .andExpect(jsonPath("$.content[0].available").value(true))
+                .andExpect(jsonPath("$.content[1].available").value(true))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.first").value(true))
+                .andExpect(jsonPath("$.last").value(false));
+
+        mockMvc.perform(get("/api/rooms")
+                        .param("page", "1")
+                        .param("size", "2")
+                        .with(user()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].roomId").value(third.getId()))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.first").value(false))
+                .andExpect(jsonPath("$.last").value(true));
 
         mockMvc.perform(get("/api/rooms").with(user()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].roomId").isNumber())
-                .andExpect(jsonPath("$[0].id").doesNotExist())
-                .andExpect(jsonPath("$[0].hotelId").value(hotel.getId()))
-                .andExpect(jsonPath("$[0].number").value("101"))
-                .andExpect(jsonPath("$[0].available").value(true))
-                .andExpect(jsonPath("$[0].timesBooked").value(0));
+                .andExpect(jsonPath("$.content.length()").value(3))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20));
+    }
+
+    @Test
+    void rejectsInvalidRoomPagination() throws Exception {
+        mockMvc.perform(get("/api/rooms").param("page", "-1").with(user()))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/rooms").param("size", "0").with(user()))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/rooms").param("size", "101").with(user()))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/rooms").param("page", "abc").with(user()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid request"));
     }
 
     @Test

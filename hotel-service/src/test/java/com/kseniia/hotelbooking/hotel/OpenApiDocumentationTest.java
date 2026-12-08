@@ -105,6 +105,19 @@ class OpenApiDocumentationTest {
         assertEveryOperationIsDocumented(objectMapper.readTree(openApi).path("paths"));
     }
 
+    @Test
+    void documentsPaginatedHotelAndRoomContracts() throws Exception {
+        String openApi = mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        JsonNode document = objectMapper.readTree(openApi);
+        assertPagedContract(document, "/api/hotels", "HotelPageResponse", "HotelResponse");
+        assertPagedContract(document, "/api/rooms", "RoomPageResponse", "RoomResponse");
+    }
+
     private void assertEveryOperationIsDocumented(JsonNode paths) {
         Iterator<Map.Entry<String, JsonNode>> pathEntries = paths.fields();
         while (pathEntries.hasNext()) {
@@ -122,5 +135,50 @@ class OpenApiDocumentationTest {
                 }
             }
         }
+    }
+
+    private void assertPagedContract(
+            JsonNode document,
+            String path,
+            String responseSchema,
+            String itemSchema
+    ) {
+        JsonNode operation = document.path("paths").path(path).path("get");
+        JsonNode page = parameter(operation, "page");
+        JsonNode size = parameter(operation, "size");
+
+        assertThat(page.path("in").asText()).isEqualTo("query");
+        assertThat(page.path("required").asBoolean()).isFalse();
+        assertThat(page.path("schema").path("default").asText()).isEqualTo("0");
+        assertThat(page.path("schema").path("minimum").asText()).isEqualTo("0");
+
+        assertThat(size.path("in").asText()).isEqualTo("query");
+        assertThat(size.path("required").asBoolean()).isFalse();
+        assertThat(size.path("schema").path("default").asInt()).isEqualTo(20);
+        assertThat(size.path("schema").path("minimum").asInt()).isEqualTo(1);
+        assertThat(size.path("schema").path("maximum").asInt()).isEqualTo(100);
+
+        assertThat(operation.path("responses").path("200").path("content")
+                .path("application/json").path("schema").path("$ref").asText())
+                .isEqualTo("#/components/schemas/" + responseSchema);
+        JsonNode response = document.path("components").path("schemas").path(responseSchema);
+        assertThat(response.path("properties").path("content").path("type").asText()).isEqualTo("array");
+        assertThat(response.path("properties").path("content").path("items").path("$ref").asText())
+                .isEqualTo("#/components/schemas/" + itemSchema);
+        assertThat(response.path("properties").has("page")).isTrue();
+        assertThat(response.path("properties").has("size")).isTrue();
+        assertThat(response.path("properties").has("totalElements")).isTrue();
+        assertThat(response.path("properties").has("totalPages")).isTrue();
+        assertThat(response.path("properties").has("first")).isTrue();
+        assertThat(response.path("properties").has("last")).isTrue();
+    }
+
+    private JsonNode parameter(JsonNode operation, String name) {
+        for (JsonNode parameter : operation.path("parameters")) {
+            if (name.equals(parameter.path("name").asText())) {
+                return parameter;
+            }
+        }
+        throw new AssertionError("OpenAPI parameter not found: " + name);
     }
 }

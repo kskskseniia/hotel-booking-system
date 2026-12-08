@@ -1,13 +1,19 @@
 package com.kseniia.hotelbooking.booking.controller;
 
 import com.kseniia.hotelbooking.booking.dto.AdminRoomBookingResponse;
+import com.kseniia.hotelbooking.booking.dto.BookingHistoryResponse;
 import com.kseniia.hotelbooking.booking.dto.BookingResponse;
 import com.kseniia.hotelbooking.booking.dto.CreateBookingRequest;
 import com.kseniia.hotelbooking.booking.service.BookingService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,7 +26,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -54,13 +62,44 @@ public class BookingController {
     @GetMapping("/bookings")
     @Operation(
             summary = "История бронирований пользователя",
-            description = "Возвращает все бронирования текущего пользователя, включая отменённые.",
+            description = "Возвращает страницу бронирований текущего пользователя, включая отменённые. Сортировка: createdAt DESC, id DESC.",
             security = @SecurityRequirement(name = "bearerAuth"),
-            responses = @ApiResponse(responseCode = "200", description = "Authenticated user's booking history")
+            responses = @ApiResponse(
+                    responseCode = "200",
+                    description = "Authenticated user's booking history page",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = BookingHistoryResponse.class)
+                    )
+            )
     )
-    public List<BookingResponse> getHistory(@AuthenticationPrincipal Jwt jwt) {
+    public BookingHistoryResponse getHistory(
+            @AuthenticationPrincipal Jwt jwt,
+            @Parameter(
+                    description = "Zero-based page index",
+                    schema = @Schema(defaultValue = "0", minimum = "0")
+            )
+            @RequestParam(defaultValue = "0") int page,
+            @Parameter(
+                    description = "Number of bookings per page",
+                    schema = @Schema(defaultValue = "20", minimum = "1", maximum = "100")
+            )
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        if (page < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be zero or greater");
+        }
+        if (size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Size must be between 1 and 100");
+        }
         Number userId = jwt.getClaim("userId");
-        return bookingService.getHistory(userId.longValue());
+        PageRequest pageRequest = PageRequest.of(
+                page,
+                size,
+                Sort.by(Sort.Direction.DESC, "createdAt")
+                        .and(Sort.by(Sort.Direction.DESC, "id"))
+        );
+        return bookingService.getHistory(userId.longValue(), pageRequest);
     }
 
     @GetMapping("/booking/{bookingId}")

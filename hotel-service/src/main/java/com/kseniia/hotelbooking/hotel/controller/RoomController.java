@@ -3,14 +3,20 @@ package com.kseniia.hotelbooking.hotel.controller;
 import com.kseniia.hotelbooking.hotel.dto.ConfirmRoomAvailabilityRequest;
 import com.kseniia.hotelbooking.hotel.dto.CreateRoomRequest;
 import com.kseniia.hotelbooking.hotel.dto.ReleaseRoomRequest;
+import com.kseniia.hotelbooking.hotel.dto.RoomPageResponse;
 import com.kseniia.hotelbooking.hotel.dto.RoomResponse;
 import com.kseniia.hotelbooking.hotel.dto.RoomStatisticsResponse;
 import com.kseniia.hotelbooking.hotel.dto.UpdateRoomRequest;
 import com.kseniia.hotelbooking.hotel.service.RoomService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -24,8 +30,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+
+import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 @RestController
 @RequestMapping("/api/rooms")
@@ -52,10 +61,35 @@ public class RoomController {
     @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
     @Operation(
             summary = "Список доступных номеров",
-            description = "Возвращает номера, которые разрешено предлагать для нового бронирования."
+            description = "Возвращает страницу номеров, которые разрешено предлагать для нового бронирования. Сортировка: id ASC.",
+            responses = @ApiResponse(
+                    responseCode = "200",
+                    description = "Available room page",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = RoomPageResponse.class)
+                    )
+            )
     )
-    public List<RoomResponse> getAvailableRooms() {
-        return roomService.getAvailableRooms();
+    public RoomPageResponse getAvailableRooms(
+            @Parameter(
+                    description = "Zero-based page index",
+                    schema = @Schema(defaultValue = "0", minimum = "0")
+            )
+            @RequestParam(defaultValue = "0") int page,
+            @Parameter(
+                    description = "Number of rooms per page",
+                    schema = @Schema(defaultValue = "20", minimum = "1", maximum = "100")
+            )
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        if (page < 0) {
+            throw new ResponseStatusException(BAD_REQUEST, "Page must be greater than or equal to 0");
+        }
+        if (size < 1 || size > 100) {
+            throw new ResponseStatusException(BAD_REQUEST, "Size must be between 1 and 100");
+        }
+        return roomService.getAvailableRooms(PageRequest.of(page, size, Sort.by("id").ascending()));
     }
 
     @GetMapping("/statistics")
